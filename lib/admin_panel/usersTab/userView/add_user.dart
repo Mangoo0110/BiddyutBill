@@ -23,18 +23,18 @@ class _AddUserState extends State<AddUser> {
   TextEditingController assignedHouseIDInputController =
       TextEditingController();
 
-  AddUser() async {
+  addUser() async {
     try {
-      var userId = userIdInputController.text.trim();
-      var name = nameInputController.text.trim();
+      var varsityId = userIdInputController.text.trim();
+      var fullName = nameInputController.text.trim();
       //var mobileNo = mobileNoInputController.text.trim();
       //var assignedHouseID = assignedHouseIDInputController.text.trim();
       print("pressed\n");
       var res = await http.post(Uri.parse(API.addUser), headers: {
         "Accept": "application/json"
       }, body: {
-        "userId": userIdInputController.text.trim(),
-        "fullName": nameInputController.text.trim(),
+        "varsity_id": userIdInputController.text.trim(),
+        "full_name": nameInputController.text.trim(),
         "email": mobileNoInputController.text.trim(),
         "assignedMeterNo": assignedHouseIDInputController.text.trim(),
       });
@@ -44,10 +44,11 @@ class _AddUserState extends State<AddUser> {
         if (data["Success"] == true) {
           Fluttertoast.showToast(
               timeInSecForIosWeb: 5,
-              msg: "New User (User Id : $userId and Name : $name) added.");
+              msg: "New User (User Id : $varsityId and Name : $varsityId) added.");
         } else {
           Fluttertoast.showToast(
-              msg: "Could not add User (Id : $userId and Name : $name).");
+            timeInSecForIosWeb: 10,
+              msg: "Could not add User (Id : $varsityId and Name : $varsityId).");
         }
       }
     } catch (e) {
@@ -59,7 +60,7 @@ class _AddUserState extends State<AddUser> {
   Widget build(BuildContext context) {
     print("started");
     return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 41, 20, 20),
+      backgroundColor: Color.fromARGB(255, 0, 7, 3),
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(0, 255, 22, 22),
         title: const Text(
@@ -75,8 +76,8 @@ class _AddUserState extends State<AddUser> {
         actions: [
           IconButton(
               onPressed: () {
-                print("ggg\n");
-                AddUser();
+                addUser();
+                Navigator.pop(context);
               },
               icon: const Icon(
                 Icons.check,
