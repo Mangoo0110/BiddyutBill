@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:e_bill/admin_panel/houseTab/data_layer/houseModel.dart';
+import 'package:e_bill/admin_panel/houseTab/data_layer/house_cruds.dart';
+import 'package:e_bill/admin_panel/houseTab/data_layer/house_model.dart';
+import 'package:e_bill/admin_panel/houseTab/presentation_layer/add_user_to_house.dart';
+import 'package:e_bill/admin_panel/houseTab/presentation_layer/assigned_user_list.dart';
+import 'package:e_bill/admin_panel/usersTab/data_layer/user_model.dart';
+import 'package:e_bill/admin_panel/usersTab/data_layer/user_cruds.dart';
 import 'package:e_bill/api_connection/api_connection.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -29,59 +34,77 @@ class _AddHouseState extends State<AddHouse> {
 
   var assignedUserIdFormKey = GlobalKey<FormState>();
 
+
   TextEditingController buildingNameInputController = TextEditingController();
   TextEditingController meterNoInputController = TextEditingController();
   TextEditingController houseNoInputController = TextEditingController();
   TextEditingController assignedUserIDInputController = TextEditingController();
-
+  StreamController assignedUserStreamController = StreamController();
 
   addHouse() async {
-    try {
-      buildingName = buildingNameInputController.text.trim();
-      houseNo = houseNoInputController.text.trim();
-      meterNo = meterNoInputController.text.trim();
-      assignedUserID = assignedUserIDInputController.text.trim();
-      var res = await http.post(Uri.parse(API.addHouse), body: {
-        "buildingName": buildingName,
-        "houseNo": houseNo,
-        "meterNo": meterNo,
-        "assignedUserID": assignedUserID,
-      });
-      print(res.statusCode);
-      if (res.statusCode == 200) {
-        var data = jsonDecode(res.body);
-        if (data["Success"] == true) {
-          Fluttertoast.showToast(
+      var house = makeAHouse();
+      if(house==null)return;
+      var success = await HouseStorage().addOrUpdateHouse(house: house);
+      if(!success){
+        Fluttertoast.showToast(
               msg:
-                  "New House (Building Name : $buildingName and House No : $houseNo) added.");
-          Future.delayed(const Duration(seconds: 1), () {
+                  "Could not add House (Building Name : ${house.buildingName} and House No : ${house.houseNo}). [Building Name] and [House No] should be unique.");
+      return;
+      }
+      if(assignedUserID.isNotEmpty){
+      success = await UserStorage().assignUserHouse(varsityId: assignedUserID, house: house);
+      if(success){
+        Fluttertoast.showToast(
+              msg:
+                  "Success! New House (Building Name : ${house.buildingName} and House No : ${house.houseNo} with UserID ${house.assignedUserID} added.");
+        Future.delayed(const Duration(seconds: 1), () {
             Navigator.pop(context);
           });
-        } else {
+          return;
+      }
+      else{
+        Fluttertoast.showToast(
+              msg:
+                  "Success! New House (Building Name : ${house.buildingName} and House No : ${house.houseNo} without user added.");
+        Fluttertoast.showToast(
+            textColor: Colors.orange,
+              msg:
+                  "UserId ${house.assignedUserID} is not valid!!");
+        Future.delayed(const Duration(seconds: 1), () {
+            Navigator.pop(context);
+          });
+      }
+      }
+        if(assignedUserID.isEmpty){
           Fluttertoast.showToast(
               msg:
-                  "Could not add House (Building Name : $buildingName and House No : $houseNo). [Building Name] and [House No] should be unique.");
+                  "Success! New House (Building Name : ${house.buildingName} and House No : ${house.houseNo} without user added.");
+        Future.delayed(const Duration(seconds: 1), () {
+            Navigator.pop(context);
+          });
         }
-      }
-    } catch (e) {
-      print(e);
-    }
+      
   }
-
-  getExistingHouse() {
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute != null) {
-      final args = modalRoute.settings.arguments;
-      if (args != null && args is House) {
-        House thisHouse = args;
-        buildingNameInputController.text = thisHouse.buildingName;
-        houseNoInputController.text = thisHouse.houseNo;
-        meterNoInputController.text = thisHouse.meterNo;
-        assignedUserIDInputController.text = thisHouse.assignedUserID;
+  House? makeAHouse(){
+      buildingName = buildingNameInputController.text.trim();
+      if(buildingName==''){
+        Fluttertoast.showToast(msg: "BuildingName can not be empty!!",
+          //webBgColor: "linear-gradient(to right, #00000, #00000)",
+          toastLength: Toast.LENGTH_LONG,
+          );
+        return null;
       }
-    }
+      houseNo = houseNoInputController.text.trim();
+      if(houseNo ==''){
+        Fluttertoast.showToast(msg: "HouseNo can not be empty!!");
+        return null;
+      }
+      meterNo = meterNoInputController.text.trim();
+      print(" adding meterNo = $meterNo");
+      House house = House(buildingName: buildingName, houseNo: houseNo, meterNo: meterNo, assignedUserID: assignedUserID);
+      return house;
   }
-
+ 
   @override
   void initState() {
     // TODO: implement initState
@@ -90,181 +113,195 @@ class _AddHouseState extends State<AddHouse> {
 
   @override
   Widget build(BuildContext context) {
-    getExistingHouse();
+    
     Size size = MediaQuery.of(context).size;
     return Hero(
       tag: _createHouseBtn,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: AlertDialog(
-          backgroundColor: Colors.black,
-          title: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(children: [
-              Row(children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: size.height * 0.01,
-                    horizontal: size.width * 0.01,
-                  ),
-                  child: CloseButton(
-                    color: Colors.white,
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: size.height * 0.01,
-                    horizontal: size.width * 0.2,
-                  ),
-                  child: const Text(
-                    "New house",
-                    style: TextStyle(color: Colors.white),
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: size.height * 0.01,
-                    horizontal: size.width * 0.01,
-                  ),
-                  child: IconButton(
-                      onPressed: () {
-                        // if(buildingNameFormKey.currentState!.validate() & houseNoFormKey.currentState!.validate()){
-                        //   addHouse();
-                        // }
-                        var isValid = buildingNameFormKey.currentState!.validate()&&houseNoFormKey.currentState!.validate()&&meterNoFormKey.currentState!.validate()&&assignedUserIdFormKey.currentState!.validate();
-                        if(isValid){
-                        addHouse();
-                        }
-                      },
-                      icon: const Icon(
-                        Icons.check,
-                        color: Colors.white,
-                      )),
-                ),
-              ]),
-            ]),
-          ),
-          content: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                  vertical: size.height * 0.03, horizontal: size.width * 0.01),
-              child: Column(
-                children: [
-                  //Category textField
+      child: AlertDialog(
+        scrollable: true,
+        // alignment: Alignment.topRight,
+        backgroundColor: Colors.white,
+        title: Column(
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  //crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 15,
+                    padding: EdgeInsets.symmetric(
+                      vertical: size.height * 0.01,
+                      horizontal: size.width * 0.02,
                     ),
-                    child: TextFormField(
-                      key: buildingNameFormKey,
-                      controller: buildingNameInputController,
-                      validator: (val) {
-                        RegExp rg = RegExp(r"^[a-z0-9]", caseSensitive: false);
-                        if (val == "") {
-                          return "This field can not be empty!";
-                        } else if (rg.hasMatch(val!)) {
-                          return "Enter character as (a-z),(0-9)..";
-                        }
+                    child: CloseButton(
+                      color: Colors.black,
+                      onPressed: (){
+                        Navigator.pop(context);
                       },
-                      decoration: const InputDecoration(
-                        labelText: "Name of the building",
-                        labelStyle: TextStyle(color: Colors.white),
-                        focusColor: Colors.white,
-                        fillColor: Colors.white,
-                      ),
-                      cursorColor: Colors.white,
-                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
-                  //House no textField
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
+                    padding: EdgeInsets.symmetric(
+                      vertical: size.height * 0.01,
                     ),
-                    child: TextFormField(
-                      key: houseNoFormKey,
-                      controller: houseNoInputController,
-                      validator: (val) {
-                        RegExp rg = RegExp(r"^[a-z0-9]", caseSensitive: false);
-                        if (val == "") {
-                          return "This field can not be empty!";
-                        } else if (rg.hasMatch(val!)) {
-                          return "Enter character as (a-z),(0-9)..";
-                        }
-                      },
-                      decoration: const InputDecoration(
-                        labelText: "House No",
-                        labelStyle: TextStyle(color: Colors.white),
-                        focusColor: Colors.white,
-                        fillColor: Colors.white,
-                      ),
-                      cursorColor: Colors.white,
-                      style: const TextStyle(color: Colors.white),
-                    ),
+                    child: const Text("New house",style: TextStyle(color: Colors.black),),
                   ),
-                  //Meter no textField
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
+                    padding: EdgeInsets.symmetric(
+                      vertical: size.height * 0.01,
+                      horizontal: size.width * 0.02,
                     ),
-                    child: TextFormField(
-                      key: meterNoFormKey,
-                      controller: meterNoInputController,
-                      validator: (val) {
-                        RegExp rg = RegExp(r"^[a-z0-9]", caseSensitive: false);
-                        if (val == "") {
-                          return "This field can not be empty!";
-                        } else if (rg.hasMatch(val!)) {
-                          return "Enter character as (a-z),(0-9)..";
-                        }
-                      },
-                      decoration: const InputDecoration(
-                        labelText: "Meter No",
-                        labelStyle: TextStyle(color: Colors.white),
-                        focusColor: Colors.white,
-                        fillColor: Colors.white,
-                      ),
-                      cursorColor: Colors.white,
-                      style: const TextStyle(color: Colors.white),
-                    ),
+                    child: IconButton(
+                          onPressed: (){
+                           // if(buildingNameFormKey.currentState!.validate() & houseNoFormKey.currentState!.validate()){
+                           //   addHouse();
+                           // }
+                            addHouse();
+                          },
+                          icon: const Icon(Icons.check,color: Colors.black,)),
                   ),
-                  // Assign a user textField
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
-                    ),
-                    child: TextFormField(
-                      key: assignedUserIdFormKey,
-                      controller: assignedUserIDInputController,
-                      validator: (val) {
-                        RegExp rg = RegExp(r"^[a-z0-9]", caseSensitive: false);
-                        if (rg.hasMatch(val!)) {
-                          return "Enter character as (a-z),(0-9)..";
-                        }
-                        return "all good";
-                      },
-                      decoration: const InputDecoration(
-                        labelText: "Assign a user",
-                        labelStyle: TextStyle(color: Colors.white),
-                        focusColor: Colors.white,
-                        fillColor: Colors.white,
-                        hintText: "Type a userId...",
-                        hintStyle: TextStyle(color: Colors.grey),
-                      ),
-                      cursorColor: Colors.white,
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
+                ]),
               ),
             ),
-          ),
+          ]
         ),
-      ),
+        content: SingleChildScrollView(
+          child: Padding(
+            padding:  EdgeInsets.symmetric(
+              vertical: size.height * 0.03,
+              horizontal: size.width * 0.01
+            ),
+            child: Column(
+              children: [
+                //Category textField
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 15,
+                  ),
+                  child: TextFormField(
+                    key: buildingNameFormKey,
+                    controller: buildingNameInputController,
+                    validator: (val){
+                      RegExp rg = RegExp(r"^[a-z0-9]",caseSensitive: false);
+                      if(val==""){
+                        return "This field can not be empty!";
+                      }
+                      else if(rg.hasMatch(val!)){
+                        return "Enter character as (a-z),(0-9)..";
+                      }
+                      return null;
+                    },
+                    decoration: const InputDecoration(
+                      labelText: "Name of the building",
+                      labelStyle: TextStyle(color: Colors.black),
+                      focusColor: Colors.black,
+                      fillColor: Colors.black,
+                    ),
+                    cursorColor: Colors.white,
+                    style: const TextStyle(color: Colors.black),
+                  ),
+                ),
+                //House no textField
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                  ),
+                  child: TextFormField(
+                    key: houseNoFormKey,
+                    controller: houseNoInputController,
+                    validator: (val){
+                      RegExp rg = RegExp(r"^[a-z0-9]",caseSensitive: false);
+                      if(val==""){
+                        return "This field can not be empty!";
+                        }
+                      else if(rg.hasMatch(val!)){
+                        return "Enter character as (a-z),(0-9)..";
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: "House No",
+                      labelStyle: TextStyle(color: Colors.black),
+                      focusColor: Colors.white,
+                      fillColor: Colors.white,
+                    ),
+                    cursorColor: Colors.white,
+                    style: const TextStyle(color: Colors.black),
+                  ),
+                ),
+                //Meter no textField
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                  ),
+                  child: TextFormField(
+                    key: meterNoFormKey,
+                    controller: meterNoInputController,
+                    validator: (val){
+                      RegExp rg = RegExp(r"^[a-z0-9]",caseSensitive: false);
+                      if(val==""){
+                        return "This field can not be empty!";
+                      }
+                      else if(rg.hasMatch(val!)){
+                        return "Enter character as (a-z),(0-9)..";
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: "Meter No",
+                      labelStyle: TextStyle(color: Colors.black),
+                      focusColor: Colors.white,
+                      fillColor: Colors.white,
+                    ),
+                    cursorColor: Colors.white,
+                    style: const TextStyle(color: Colors.black),
+                  ),
+                ),
+                // Assign a user textField
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      const Text("Assigned User :",style: TextStyle(color: Colors.black,fontWeight: FontWeight.bold,fontSize: 20),),
+                      Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: AssignedUserList(
+                        onRemove: () async{
+                           bool res = await UserStorage().deleteHouseOfUser(varsityId: assignedUserID);
+                            Future.delayed(const Duration(seconds: 1),(){
+                            setState(() {
+                             assignedUserID = "";
+                            print("house added");
+                          });
+                            });                         
+                        },
+                        assignedUserID: assignedUserID),
+                      ),
+                    ],
+                    ),
+                  ),
+                ),
+                AddUserToHouse(
+                  assignedUserId: assignedUserID,
+                  userSelected: (userId) {
+                    setState(() {
+                      assignedUserID = userId;
+                    });
+                  },
+                )
+              ],
+            ),
+          ),
+        ),),
     );
-  
+       
   }
+
+
 }
+
+                
